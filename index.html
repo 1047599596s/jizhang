@@ -798,7 +798,7 @@ $('pasteBtn').onclick = async () => {
     text = await navigator.clipboard.readText();
   } catch (e) { showToast('没拿到剪贴板内容，点一下「允许」后再试'); return; }
   if (!text || !text.trim()) { showToast('剪贴板是空的，先用快捷指令识别一笔'); return; }
-  const t = text.trim();
+  const t = text.trim().replace(/｜/g, '|').replace(/，/g, ',').replace(/．/g, '.').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
   let type = '', cat = '', amount = NaN;
   if (t.indexOf('|') >= 0) {
     const parts = t.split(/[|\s]+/).filter(Boolean);
