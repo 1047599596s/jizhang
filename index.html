@@ -714,7 +714,7 @@ $('quickSaveBtn').onclick = async () => {
   const amount = parseFloat(String($('quickAmount').value).replace(/,/g, ''));
   if (!isNaN(amount) && amount > 0 && qCat) { quickAdd(); return; }
   const r = await fillFromClipboard();
-  if (r === 'saved' || r === 'done') return;
+  if (r === 'saved' || r === 'done' || r === 'busy') return;
   quickAdd();
 };
 $('quickAmount').addEventListener('keydown', e => { if (e.key === 'Enter') quickAdd(); });
@@ -798,7 +798,11 @@ function guessCat(t) {
   return '';
 }
 /* ---- 记一笔：表单没填完时先读剪贴板（快捷指令拷来的截图文字），认出金额和分类就直接记好 ---- */
+let clipBusy = false;
 async function fillFromClipboard() {
+  if (clipBusy) return 'busy';
+  clipBusy = true;
+  try {
   let text = '';
   try {
     if (!navigator.clipboard || !navigator.clipboard.readText) { showToast('这个浏览器不支持读取剪贴板'); return 'none'; }
@@ -840,6 +844,7 @@ async function fillFromClipboard() {
     return 'saved';
   }
   return 'filled';
+  } finally { clipBusy = false; }
 }
 $('ocrFile').addEventListener('change', async () => {
   const f = $('ocrFile').files[0];
