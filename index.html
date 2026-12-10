@@ -86,6 +86,10 @@
 
   .toast { display: none; text-align: center; background: #5B3A22; color: #fff; border-radius: 12px; padding: 11px; font-size: 15px; margin-bottom: 12px; }
   .toast.show { display: block; }
+  .undo-bar { display: none; align-items: center; justify-content: space-between; gap: 10px; background: #5B3A22; color: #fff; border-radius: 12px; padding: 10px 12px; font-size: 15px; margin-bottom: 12px; }
+  .undo-bar.show { display: flex; }
+  .undo-bar button { background: #F8EBDA; color: #5B3A22; border: none; border-radius: 8px; padding: 6px 14px; font-size: 15px; font-weight: bold; cursor: pointer; flex-shrink: 0; }
+  #undoBtn:disabled { opacity: .45; }
 
   /* ---- 流水行 ---- */
   .row { display: flex; align-items: center; gap: 12px; padding: 12px 2px; border-bottom: 1px solid #EFE0C8; cursor: pointer; }
@@ -319,6 +323,8 @@
       <div class="flow-summary" id="flowSummary"></div>
     </div>
     <button class="btn-ghost" id="exportBtn" type="button" style="width:100%">导出全部流水为 CSV</button>
+    <div class="undo-bar" id="undoBar"><span id="undoText"></span><button id="undoBarBtn" type="button">撤回</button></div>
+    <button class="btn-ghost" id="undoBtn" type="button" style="width:100%;margin-top:10px" disabled>↩ 撤回上一次删除 / 修改</button>
     <div class="card" style="margin-top:14px">
       <h2>📥 导入账单 · 自动识别</h2>
       <div class="imp-msg" style="margin-top:0">从支付宝 / 微信 / 银行导出账单文件（CSV），这里会自动识别每一笔的日期、金额、商户，猜好分类，重复的自动跳过，你确认后再录入。也可以导入本站导出的记账本 CSV（日期/收支/分类/金额/备注）。</div>
@@ -615,9 +621,15 @@ function rowHTML(r) {
 function bindRowActions(rootEl) {
   rootEl.querySelectorAll('.del').forEach(btn => btn.onclick = e => {
     e.stopPropagation();
+    const id = Number(btn.dataset.id);
+    const idx = records.findIndex(r => r.id === id);
+    if (idx < 0) return;
+    const r = records[idx];
     if (!confirm('确定删除这笔记录吗？')) return;
-    records = records.filter(r => r.id !== Number(btn.dataset.id));
+    pushUndo({ kind: 'delete', index: idx, record: JSON.parse(JSON.stringify(r)) });
+    records.splice(idx, 1);
     save(); renderAll();
+    showUndoBar('已删除 ' + r.category + ' ' + (r.type === '收入' ? '+' : '-') + money(r.amount) + '，点撤回可以恢复');
   });
   rootEl.querySelectorAll('.row').forEach(row => row.onclick = () => {
     const r = records.find(x => x.id === Number(row.dataset.id));
@@ -840,11 +852,13 @@ $('fAddBtn').onclick = () => {
   if (!amount || amount <= 0) { alert('请先输入金额'); $('fAmount').focus(); return; }
   const d = $('fDate').value || todayStr(), t = $('fTime').value || '12:00';
   const rec = { id: editingId || Date.now(), datetime: d + ' ' + t, date: d, time: t, type: fType, category: $('fCategory').value, amount: Math.round(amount * 100) / 100, note: $('fNote').value.trim() };
+  let wasEdit = false;
   if (editingId) {
     const i = records.findIndex(r => r.id === editingId);
-    if (i >= 0) records[i] = rec;
+    if (i >= 0) { pushUndo({ kind: 'edit', index: i, record: JSON.parse(JSON.stringify(records[i])) }); records[i] = rec; wasEdit = true; }
   } else records.push(rec);
   save(); resetForm(); $('flowFormCard').classList.add('hidden'); renderAll();
+  if (wasEdit) showUndoBar('已修改，点撤回可以恢复到改之前');
 };
 function fillFilterMonths() {
   const months = Array.from(new Set(records.map(r => r.date.slice(0, 7)))).sort().reverse();
@@ -1280,6 +1294,36 @@ let initialView = 'quick';
 if (qparams.get('view') && ['quick', 'flow', 'month', 'year'].includes(qparams.get('view'))) initialView = qparams.get('view');
 else if (qparams.get('auto') === '1') initialView = 'quick';
 else { try { const v = localStorage.getItem(VIEW_KEY); if (v && ['quick', 'flow', 'month', 'year'].includes(v)) initialView = v; } catch (e) {} }
+/* ---- 撤回：删错 / 改错了能找回来（最多保留最近 10 次，关掉页面再打开也能撤回） ---- */
+const UNDO_KEY = KEY + '-undo';
+let undoStack = [];
+try { undoStack = JSON.parse(localStorage.getItem(UNDO_KEY) || '[]'); if (!Array.isArray(undoStack)) undoStack = []; } catch (e) { undoStack = []; }
+function persistUndo() { try { localStorage.setItem(UNDO_KEY, JSON.stringify(undoStack.slice(-10))); } catch (e) {} }
+function refreshUndoBtn() { const b = $('undoBtn'); if (b) b.disabled = undoStack.length === 0; }
+function pushUndo(entry) { undoStack.push(entry); if (undoStack.length > 10) undoStack = undoStack.slice(-10); persistUndo(); refreshUndoBtn(); }
+function doUndo() {
+  const entry = undoStack.pop();
+  if (!entry) return;
+  if (entry.kind === 'delete') {
+    records.splice(Math.min(Math.max(entry.index || 0, 0), records.length), 0, entry.record);
+  } else {
+    const i = records.findIndex(r => r.id === entry.record.id);
+    if (i >= 0) records[i] = entry.record; else records.push(entry.record);
+  }
+  persistUndo(); save(); renderAll(); refreshUndoBtn();
+  $('undoBar').classList.remove('show');
+}
+let undoTimer = null;
+function showUndoBar(text) {
+  $('undoText').textContent = text;
+  $('undoBar').classList.add('show');
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => $('undoBar').classList.remove('show'), 8000);
+}
+$('undoBarBtn').onclick = () => doUndo();
+$('undoBtn').onclick = () => doUndo();
+refreshUndoBtn();
+
 showView(initialView);
 if (qparams.get('auto') === '1' && $('quickAmount').value && qCat) {
   const amt = parseFloat(String($('quickAmount').value).replace(/,/g, ''));
