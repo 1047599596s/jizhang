@@ -242,6 +242,7 @@
       </div>
       <div class="tiles" id="tiles"></div>
       <input id="quickNote" class="note-input" type="text" placeholder="备注（可选，例如：午饭、奶茶、地铁）" autocomplete="off">
+      <button class="btn-ghost" id="pasteBtn" type="button" style="width:100%;margin-top:10px">📋 从剪贴板填入金额</button>
     </div>
     <div class="card today-card">
       <span class="t">今日收支小结</span>
@@ -458,11 +459,11 @@
       <ol class="guide-steps">
         <li>打开「快捷指令」App，点右上角 ＋ 新建一个快捷指令。</li>
         <li>依次加上：<b>拍摄截屏</b> → <b>提取文本</b> → <b>匹配文本</b>（填 <code>\d{1}[,0-9]*\.\d*</code>）→ <b>删除照片</b>（输入选刚拍的那张截屏）。</li>
-        <li>再加「打开 URL」，地址填：<br><code id="guideUrl"></code><br>其中 [金额] 换成匹配到的金额，[分类] 换成猜到的分类（餐饮 / 交通 / 购物 / 住宿 / 医疗 / 旅行 / 娱乐 / 健身 / 其他）。</li>
+        <li>再加一个「文本」：点键盘上面的变量选 <b>收支</b>，打一个 <b>|</b>，再选 <b>分类</b>，打一个 <b>|</b>，再选 <b>金额</b>（三个都是蓝色才对）；再加「拷贝到剪贴板」，最后加「打开 App」，选「记账」。</li>
         <li>删除照片第一次会问你，点「始终删除」；如果没有这个选项，去「设置 → App → 快捷指令 → 高级」打开「允许不经确认删除」。不开的话每次会多问一次，截图也可以先留着、以后批量删。</li>
         <li>去「设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下」，选这个快捷指令。</li>
       </ol>
-      <p class="guide-note">以后付完款，轻点背面两下，截图会被认出金额、自动打开记账页填好，你点一下「记一笔」就记好了。分类猜错了直接点一下改。网页版截图识别第一次要联网，平时记账不用网。</p>
+      <p class="guide-note">以后付完款，轻点背面两下，截图会被认出金额，网页 App 打开后点一下「📋 从剪贴板填入金额」，金额分类就填好了，再点「记一笔」。第一次点填入时会问要不要允许访问剪贴板，点「允许」。分类猜错了直接点一下改。平时记账不用网。</p>
       <button class="big-btn" id="guideClose" type="button" style="margin-top:14px">知道了</button>
     </div>
   </div>
@@ -759,6 +760,32 @@ function ocrGuessCategory(r) {
 }
 let ocrBusy = false;
 $('cameraBtn').onclick = () => $('ocrFile').click();
+/* ---- 从剪贴板填入：快捷指令把「收支|分类|金额」拷到剪贴板，再打开网页 App，点一下就全填好 ---- */
+$('pasteBtn').onclick = async () => {
+  let text = '';
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.readText) { showToast('这个浏览器不支持读取剪贴板'); return; }
+    text = await navigator.clipboard.readText();
+  } catch (e) { showToast('没拿到剪贴板内容，点一下「允许」后再试'); return; }
+  if (!text || !text.trim()) { showToast('剪贴板是空的，先用快捷指令识别一笔'); return; }
+  const parts = text.trim().split(/[|\s]+/).filter(Boolean);
+  let type = '', cat = '', amount = NaN;
+  parts.forEach(p => {
+    if (p === '支出' || p === '收入') { type = p; return; }
+    const cleaned = p.replace(/[^\d.,]/g, '');
+    const n = cleaned ? parseFloat(cleaned.replace(/,/g, '')) : NaN;
+    if (!isNaN(n)) { amount = n; return; }
+    const nc = normCat(p);
+    if (nc) cat = nc;
+  });
+  if (cat && !type) type = INC_CATS.includes(cat) ? '收入' : '支出';
+  if (type) setQType(type);
+  if (cat) { qCat = cat; buildTiles(); }
+  if (!isNaN(amount) && amount > 0) $('quickAmount').value = amount;
+  if (!isNaN(amount) && amount > 0 && cat) showToast('已填入 ' + (type || qType) + ' ' + cat + ' ¥' + amount + '，再点「记一笔」');
+  else if (!isNaN(amount) && amount > 0) showToast('已填入 ¥' + amount + '，再选一个分类');
+  else showToast('剪贴板里没有找到金额');
+};
 $('ocrFile').addEventListener('change', async () => {
   const f = $('ocrFile').files[0];
   if (!f || ocrBusy) return;
@@ -1265,8 +1292,6 @@ $('yearLabelBtn').onclick = () => openYearPicker();
 
 /* ---- 快捷指令设置 ---- */
 $('shortcutGuideBtn').onclick = () => {
-  const base = location.href.split('?')[0].split('#')[0];
-  $('guideUrl').textContent = base + '?view=quick&amount=[金额]&category=[分类]';
   $('guideModal').classList.remove('hidden');
 };
 $('guideClose').onclick = () => $('guideModal').classList.add('hidden');
