@@ -3,7 +3,7 @@
  * 注册失败（如 file:// 打开）时调用方静默处理，不影响正常使用。 */
 'use strict';
 
-var CACHE = 'jizhang-v2';
+var CACHE = 'jizhang-v3';
 var PRECACHE = ['./index.html', './'];
 
 self.addEventListener('install', function (event) {
