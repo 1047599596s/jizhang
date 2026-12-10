@@ -457,13 +457,11 @@
     <div class="sheet">
       <h3>轻点背面两下记账</h3>
       <ol class="guide-steps">
-        <li>打开「快捷指令」App，点右上角 ＋ 新建一个快捷指令。</li>
-        <li>依次加上：<b>拍摄截屏</b> → <b>提取文本</b> → <b>匹配文本</b>（填 <code>\d{1}[,0-9]*\.\d*</code>）→ <b>删除照片</b>（输入选刚拍的那张截屏）。</li>
-        <li>再加一个「文本」：点键盘上面的变量选 <b>收支</b>，打一个 <b>|</b>，再选 <b>分类</b>，打一个 <b>|</b>，再选 <b>金额</b>（三个都是蓝色才对）；再加「拷贝到剪贴板」，最后加「打开 App」，选「记账」。</li>
-        <li>删除照片第一次会问你，点「始终删除」；如果没有这个选项，去「设置 → App → 快捷指令 → 高级」打开「允许不经确认删除」。不开的话每次会多问一次，截图也可以先留着、以后批量删。</li>
-        <li>去「设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下」，选这个快捷指令。</li>
+        <li>打开「快捷指令」App，点右上角 ＋ 新建一个快捷指令，名字改成「记账」。</li>
+        <li>依次加上四个动作：<b>拍摄截屏</b> → <b>从截屏提取文本</b> → <b>拷贝到剪贴板</b> → <b>打开 URL</b>，网址填 <code>webapp://1047599596s.github.io/jizhang/?view=quick</code>（不用加任何变量，直接粘贴这串就行）。</li>
+        <li>去「设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下」，选「记账」。</li>
       </ol>
-      <p class="guide-note">以后付完款，轻点背面两下，截图会被认出金额，网页 App 打开后点一下「📋 从剪贴板填入金额」，金额分类就填好了，再点「记一笔」。第一次点填入时会问要不要允许访问剪贴板，点「允许」。分类猜错了直接点一下改。平时记账不用网。</p>
+      <p class="guide-note">以后付完款，轻点背面两下，网页 App 打开后点一下「📋 从剪贴板填入金额」，金额和分类就填好了，再点「记一笔」。第一次点填入时会问要不要允许访问剪贴板，点「允许」。分类猜错了直接点一下改。平时记账不用网。</p>
       <button class="big-btn" id="guideClose" type="button" style="margin-top:14px">知道了</button>
     </div>
   </div>
@@ -760,7 +758,39 @@ function ocrGuessCategory(r) {
 }
 let ocrBusy = false;
 $('cameraBtn').onclick = () => $('ocrFile').click();
-/* ---- 从剪贴板填入：快捷指令把「收支|分类|金额」拷到剪贴板，再打开网页 App，点一下就全填好 ---- */
+/* ---- 从剪贴板填入：快捷指令把截图文字拷到剪贴板，再打开网页 App，点一下就从文字里认出金额和分类 ---- */
+/* ---- 从剪贴板读到的截图文字里找金额和分类 ---- */
+function extractAmount(t) {
+  const toNum = s => { const n = parseFloat(String(s).replace(/,/g, '')); return isNaN(n) ? NaN : n; };
+  const largest = arr => { let best = NaN; arr.forEach(s => { const n = toNum(s); if (!isNaN(n) && n > 0 && (isNaN(best) || n > best)) best = n; }); return best; };
+  let m = t.match(/(实付|应付|金额|合计|总计|支付|消费)[^0-9¥￥]{0,8}?[¥￥]?\s*(\d[\d,]*\.?\d*)/);
+  if (m) { const n = toNum(m[2]); if (!isNaN(n) && n > 0) return n; }
+  let n = largest((t.match(/[¥￥]\s*\d[\d,]*\.?\d*/g) || []).map(s => s.replace(/^[¥￥]\s*/, '')));
+  if (!isNaN(n)) return n;
+  n = largest(t.match(/\d[\d,]*\.\d{1,2}/g) || []);
+  if (!isNaN(n)) return n;
+  n = largest((t.match(/\d[\d,]*\s*元/g) || []).map(s => s.replace(/\s*元$/, '')));
+  if (!isNaN(n)) return n;
+  return NaN;
+}
+const MERCHANT_CATS = [
+  ['旅行', ['12306', '机票', '火车票', '携程', '航班', '高铁', '去哪儿', '飞猪']],
+  ['住宿', ['酒店', '民宿', '如家', '汉庭', '全季', '亚朵', '7天']],
+  ['医疗', ['医院', '药店', '药房', '体检', '挂号', '诊所']],
+  ['健身', ['健身', '乐刻', '超级猩猩']],
+  ['娱乐', ['电影', '影院', '万达影城', '爱奇艺', '腾讯视频', '优酷', 'KTV', '剧本杀', '密室']],
+  ['交通', ['滴滴', '打车', '出租车', '曹操', '首汽', '高德', '地铁', '公交', '网约车']],
+  ['餐饮', ['美团', '饿了么', '麦当劳', '肯德基', '星巴克', '瑞幸', '喜茶', '奈雪', '蜜雪冰城', '必胜客', '海底捞', '外卖', '餐厅', '饭店', '盒马', '叮咚']],
+  ['购物', ['淘宝', '天猫', '京东', '拼多多', '唯品会', '苏宁', '超市', '便利店', '全家', '罗森', '屈臣氏', '优衣库']],
+  ['薪资', ['工资', '薪资']],
+  ['红包', ['红包']]
+];
+function guessCat(t) {
+  for (const [cat, kws] of MERCHANT_CATS) {
+    for (const kw of kws) { if (t.indexOf(kw) >= 0) return cat; }
+  }
+  return '';
+}
 $('pasteBtn').onclick = async () => {
   let text = '';
   try {
@@ -768,16 +798,25 @@ $('pasteBtn').onclick = async () => {
     text = await navigator.clipboard.readText();
   } catch (e) { showToast('没拿到剪贴板内容，点一下「允许」后再试'); return; }
   if (!text || !text.trim()) { showToast('剪贴板是空的，先用快捷指令识别一笔'); return; }
-  const parts = text.trim().split(/[|\s]+/).filter(Boolean);
+  const t = text.trim();
   let type = '', cat = '', amount = NaN;
-  parts.forEach(p => {
-    if (p === '支出' || p === '收入') { type = p; return; }
-    const cleaned = p.replace(/[^\d.,]/g, '');
-    const n = cleaned ? parseFloat(cleaned.replace(/,/g, '')) : NaN;
-    if (!isNaN(n)) { amount = n; return; }
-    const nc = normCat(p);
-    if (nc) cat = nc;
-  });
+  if (t.indexOf('|') >= 0) {
+    const parts = t.split(/[|\s]+/).filter(Boolean);
+    parts.forEach(p => {
+      if (p === '支出' || p === '收入') { type = p; return; }
+      const cleaned = p.replace(/[^\d.,]/g, '');
+      const n = cleaned ? parseFloat(cleaned.replace(/,/g, '')) : NaN;
+      if (!isNaN(n)) { amount = n; return; }
+      const nc = normCat(p);
+      if (nc) cat = nc;
+    });
+  } else {
+    amount = extractAmount(t);
+    cat = guessCat(t);
+    if (cat) type = INC_CATS.includes(cat) ? '收入' : '支出';
+    else if (/收入|入账|收款|到账|工资|薪资/.test(t)) type = '收入';
+    else type = '支出';
+  }
   if (cat && !type) type = INC_CATS.includes(cat) ? '收入' : '支出';
   if (type) setQType(type);
   if (cat) { qCat = cat; buildTiles(); }
