@@ -500,7 +500,7 @@ function normCat(name) {
   if (OLD2NEW[s]) return OLD2NEW[s];
   const plain = s.replace(/^[^\u4e00-\u9fa5]+/, '');
   if (OLD2NEW[plain]) return OLD2NEW[plain];
-  if (EXP_CATS.includes(s) || INC_CATS.includes(s)) return s;
+  if (EXP_CATS.includes(plain) || INC_CATS.includes(plain)) return plain;
   return '';
 }
 /* 棕色系环形图配色 */
