@@ -1289,5 +1289,15 @@ if (qparams.get('auto') === '1' && $('quickAmount').value && qCat) {
   else showToast('这笔已经记过了');
 }
 </script>
+<script>
+/* 离线缓存：注册 service worker（仅 http(s) 下有效；file:// 打开时静默失败，不影响使用） */
+try {
+  if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () { /* 静默失败 */ });
+    });
+  }
+} catch (e) { /* 静默失败 */ }
+</script>
 </body>
 </html>
