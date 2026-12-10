@@ -1267,7 +1267,8 @@ resetForm();
 fillFilterMonths();
 renderAll();
 const qparams = new URLSearchParams(location.search);
-if (qparams.get('type') && (qparams.get('type') === '支出' || qparams.get('type') === '收入')) setQType(qparams.get('type'));
+const qT = (qparams.get('type') || '').replace(/^[^\u4e00-\u9fa5]+/, '').trim();
+if (qT === '支出' || qT === '收入') setQType(qT);
 if (qparams.get('amount')) $('quickAmount').value = qparams.get('amount');
 if (qparams.get('category')) {
   const nc = normCat(qparams.get('category'));
