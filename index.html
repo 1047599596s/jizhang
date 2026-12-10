@@ -1364,6 +1364,9 @@ resetForm();
 fillFilterMonths();
 renderAll();
 const qparams = new URLSearchParams(location.search);
+/* 网页 App 里网址参数一定是旧的：快捷指令用 webapp:// 打开时 iOS 会丢掉参数，只有重新打开时才会读到上次残留的参数，所以 App 里不读参数（数据走剪贴板），只在 Safari 里读参数预填 */
+const isStandalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+if (!isStandalone) {
 const qT = (qparams.get('type') || '').replace(/^[^\u4e00-\u9fa5]+/, '').trim();
 if (qT === '支出' || qT === '收入') setQType(qT);
 if (qparams.get('amount')) $('quickAmount').value = qparams.get('amount');
@@ -1375,6 +1378,7 @@ if (qparams.get('category')) {
   }
 }
 if (qparams.get('note')) $('quickNote').value = qparams.get('note');
+}
 let initialView = 'quick';
 if (qparams.get('view') && ['quick', 'flow', 'month', 'year'].includes(qparams.get('view'))) initialView = qparams.get('view');
 else if (qparams.get('auto') === '1') initialView = 'quick';
@@ -1416,6 +1420,8 @@ if (qparams.get('auto') === '1' && $('quickAmount').value && qCat) {
   if (!dup) quickAdd();
   else showToast('这笔已经记过了');
 }
+/* 网址参数只用一次：读完就从地址栏去掉，下次再打开不会用旧的金额和分类预填 */
+try { if (location.search) history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
 </script>
 <script>
 /* 离线缓存：注册 service worker（仅 http(s) 下有效；file:// 打开时静默失败，不影响使用） */
