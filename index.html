@@ -242,7 +242,6 @@
       </div>
       <div class="tiles" id="tiles"></div>
       <input id="quickNote" class="note-input" type="text" placeholder="备注（可选，例如：午饭、奶茶、地铁）" autocomplete="off">
-      <button class="btn-ghost" id="pasteBtn" type="button" style="width:100%;margin-top:10px">📋 从剪贴板记一笔</button>
     </div>
     <div class="card today-card">
       <span class="t">今日收支小结</span>
@@ -461,7 +460,7 @@
         <li>依次加上四个动作：<b>拍摄截屏</b> → <b>从截屏提取文本</b> → <b>拷贝到剪贴板</b> → <b>打开 URL</b>，网址填 <code>webapp://1047599596s.github.io/jizhang/?view=quick</code>（不用加任何变量，直接粘贴这串就行）。</li>
         <li>去「设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下」，选「记账」。</li>
       </ol>
-      <p class="guide-note">以后付完款，轻点背面两下，网页 App 打开后点一下「📋 从剪贴板记一笔」，金额和分类认出来就直接记好了，不用再点「记一笔」。第一次点的时候会问要不要允许访问剪贴板，点「允许」。分类猜错了去流水里删掉重记就行。平时记账不用网。</p>
+      <p class="guide-note">以后付完款，轻点背面两下，网页 App 打开后直接点「＋ 记一笔」，金额和分类就从剪贴板认出来直接记好了，不用再一个个点。第一次点的时候会问要不要允许访问剪贴板，点「允许」。分类猜错了去流水里删掉重记就行。平时记账不用网。</p>
       <button class="big-btn" id="guideClose" type="button" style="margin-top:14px">知道了</button>
     </div>
   </div>
@@ -706,11 +705,18 @@ function quickAdd() {
   save();
   showToast('已记 ' + (qType === '收入' ? '+' : '-') + money(amount) + ' ' + qCat);
   $('quickAmount').value = ''; $('quickNote').value = '';
+  setQType('支出');
   renderAll();
   $('quickAmount').focus();
   return true;
 }
-$('quickSaveBtn').onclick = quickAdd;
+$('quickSaveBtn').onclick = async () => {
+  const amount = parseFloat(String($('quickAmount').value).replace(/,/g, ''));
+  if (!isNaN(amount) && amount > 0 && qCat) { quickAdd(); return; }
+  const r = await fillFromClipboard();
+  if (r === 'saved' || r === 'done') return;
+  quickAdd();
+};
 $('quickAmount').addEventListener('keydown', e => { if (e.key === 'Enter') quickAdd(); });
 function renderQuick() {
   const today = todayStr();
@@ -791,13 +797,14 @@ function guessCat(t) {
   }
   return '';
 }
-$('pasteBtn').onclick = async () => {
+/* ---- 记一笔：表单没填完时先读剪贴板（快捷指令拷来的截图文字），认出金额和分类就直接记好 ---- */
+async function fillFromClipboard() {
   let text = '';
   try {
-    if (!navigator.clipboard || !navigator.clipboard.readText) { showToast('这个浏览器不支持读取剪贴板'); return; }
+    if (!navigator.clipboard || !navigator.clipboard.readText) { showToast('这个浏览器不支持读取剪贴板'); return 'none'; }
     text = await navigator.clipboard.readText();
-  } catch (e) { showToast('没拿到剪贴板内容，点一下「允许」后再试'); return; }
-  if (!text || !text.trim()) { showToast('剪贴板是空的，先用快捷指令识别一笔'); return; }
+  } catch (e) { showToast('没拿到剪贴板内容，点一下「允许」后再试'); return 'none'; }
+  if (!text || !text.trim()) { showToast('剪贴板是空的，先用快捷指令识别一笔'); return 'none'; }
   const t = text.trim().replace(/｜/g, '|').replace(/，/g, ',').replace(/．/g, '.').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
   let type = '', cat = '', amount = NaN;
   if (t.indexOf('|') >= 0) {
@@ -818,18 +825,22 @@ $('pasteBtn').onclick = async () => {
     else type = '支出';
   }
   if (cat && !type) type = INC_CATS.includes(cat) ? '收入' : '支出';
-  if (type) setQType(type);
-  if (cat) { qCat = cat; buildTiles(); }
-  if (!isNaN(amount) && amount > 0) $('quickAmount').value = amount;
-  if (!isNaN(amount) && amount > 0 && cat) {
-    const amt = Math.round(amount * 100) / 100;
-    const dup = records.some(x => x.date === todayStr() && x.amount === amt && x.category === cat && x.type === (type || qType));
-    if (dup) showToast('这笔已经记过了');
-    else quickAdd();
+  const amtField = parseFloat(String($('quickAmount').value).replace(/,/g, ''));
+  const hadAmount = !isNaN(amtField) && amtField > 0;
+  const hadCat = !!qCat;
+  if (type && !hadCat && type !== qType) setQType(type);
+  if (cat && !hadCat) { qCat = cat; buildTiles(); }
+  if (!isNaN(amount) && amount > 0 && !hadAmount) $('quickAmount').value = amount;
+  const amt2 = parseFloat(String($('quickAmount').value).replace(/,/g, ''));
+  if (!isNaN(amt2) && amt2 > 0 && qCat) {
+    const amt = Math.round(amt2 * 100) / 100;
+    const dup = records.some(x => x.date === todayStr() && x.amount === amt && x.category === qCat && x.type === qType);
+    if (dup) { showToast('这笔已经记过了'); $('quickAmount').value = ''; setQType('支出'); return 'done'; }
+    quickAdd();
+    return 'saved';
   }
-  else if (!isNaN(amount) && amount > 0) showToast('已填入 ¥' + amount + '，再选一个分类');
-  else showToast('剪贴板里没有找到金额');
-};
+  return 'filled';
+}
 $('ocrFile').addEventListener('change', async () => {
   const f = $('ocrFile').files[0];
   if (!f || ocrBusy) return;
